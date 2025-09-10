@@ -1,0 +1,7 @@
+MAILHOOK_PORT=3000  # Port number the service listens on
+MAILHOOK_TARGETS=./targets/  # Folder to look target configs for
+MAILHOOK_CACHETIME=60  # minutes - Time to wait before reloading target configs
+MAILHOOK_LOGLEVEL=ERROR/WARN/INFO/DEBUG  # Level of logging to display
+MAILHOOK_LOGTARGET=CONSOLE/<filepath>  # Where logs are displayed
+MAILHOOK_LOGFORMAT=PLAIN/JSON  # Print logs in json or traditional plain text
+MAILHOOK_PUBERRORS=no  # Publish detailed error messages to clients

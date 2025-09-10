@@ -1,0 +1,6 @@
+*.log
+node_modules
+targets/*
+.env
+dist
+.DS_Store

@@ -1,0 +1,12 @@
+{
+  "recipient": "email@email.com",
+  "subject_prefix": "prefix",
+  "populate_reply": true,
+  "categories": [ "Contact", "Feedback" ],
+
+  "smtp_user": "Evan Example",
+  "smtp_addr": "evan.example@email.com",
+  "smtp_pass": "password",
+  "smtp_host": "smtp.smtpservice.com",
+  "smtp_post": 465
+}
