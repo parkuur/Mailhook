@@ -110,26 +110,34 @@ export async function deliverMessage (host: string, message: IMessage) {
     (!message.category || !target.categories.includes(message.category)))
     throw new ValidationError("Invalid message category", 400, "Invalid message category");
 
+  logger.debug("Configuring transport");
+  const transport = nodemailer.createTransport({
+    auth: {
+      user: target.smtp_addr,
+      pass: target.smtp_pass
+    },
+    host: target.smtp_host,
+    port: target.smtp_port,
+    secure: target.smtp_smtps
+  });
+  
   try {
-    logger.debug("Configuring transport");
-    const transport = nodemailer.createTransport({
-      auth: {
-        user: target.smtp_addr,
-        pass: target.smtp_pass
-      },
-      host: target.smtp_host,
-      port: target.smtp_port,
-      secure: target.smtp_smtps
-    });
+    if (await transport.verify())
+      logger.debug("SMTP transport verification passed");
+  } catch (err) {
+    throw new ProxyError(`SMTP transport verification failed: ${String(err)}`, 500);
+  }
 
+  try {
     logger.debug("Sending mail via transport");
-    transport.sendMail({
+    const response = await transport.sendMail({
       from: `"${target.smtp_user}" <${target.smtp_addr}>`,
       to: target.recipient,
       subject: composeSubject(message, target),
       text: composeMessage(message),
       replyTo: target.populate_reply ? `"${ message.sender }" <${ message.email }>` : undefined 
     });
+    logger.debug(`Tried to send message: ${response.response}`);
   } catch (err) {
     logger.error("Message delivery failed: " + String(err));
     throw new ProxyError(String(err), 500, "Message delivery failed");
