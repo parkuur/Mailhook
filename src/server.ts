@@ -32,6 +32,12 @@ app.post('/', async (req: Request, res: Response, next: NextFunction) => {
 });
 
 app.use(errorHandler);
-app.listen(config.port, () => {
+app.listen(config.port, async () => {
   logger.info(`Mailhook listening on port ${config.port}`);
+  try {
+    const response = await fetch('https://www.google.com/');
+    logger.debug(`Outbound connections tested resulting in ${response.status} code`);
+  } catch (err) {
+    logger.error("Failed to open outbound connection: " + String(err));
+  }
 });

@@ -118,7 +118,7 @@ export async function deliverMessage (host: string, message: IMessage) {
     },
     host: target.smtp_host,
     port: target.smtp_port,
-    secure: target.smtp_smtps
+    secure: target.smtp_smtps,
   });
   
   try {
