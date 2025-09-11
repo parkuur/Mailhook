@@ -13,6 +13,13 @@ interface IConfig {
   log_format: LogFormatType;
   log_target: "console" | string;
   publish_errors: boolean;
+  outbound_ping_url: string | undefined;
+  smtp_timeouts: {
+    connection: number,
+    greeting: number,
+    socket: number,
+    dns: number
+  }
 }
 
 
@@ -46,6 +53,13 @@ function loadConfig (): IConfig {
     log_level,
     log_format,
     publish_errors: process.env.MAILHOOK_PUBERRORS === 'yes',
+    outbound_ping_url: process.env.MAILHOOK_PINGURL,
+    smtp_timeouts: {
+      connection: Number(process.env.MAILHOOK_SMTP_CONNECT ?? 120),
+      greeting: Number(process.env.MAILHOOK_SMTP_GREET ?? 30),
+      socket: Number(process.env.MAILHOOK_SMTP_SOCK ?? 600),
+      dns: Number(process.env.MAILHOOK_SMTP_DNS ?? 30)
+    }
   }
 }
 

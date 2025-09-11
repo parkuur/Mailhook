@@ -119,6 +119,10 @@ export async function deliverMessage (host: string, message: IMessage) {
     host: target.smtp_host,
     port: target.smtp_port,
     secure: target.smtp_smtps,
+    connectionTimeout: config.smtp_timeouts.connection * 1000,
+    greetingTimeout: config.smtp_timeouts.greeting * 1000,
+    socketTimeout: config.smtp_timeouts.socket * 1000,
+    dnsTimeout: config.smtp_timeouts.dns * 1000
   });
   
   try {

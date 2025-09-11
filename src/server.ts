@@ -34,10 +34,14 @@ app.post('/', async (req: Request, res: Response, next: NextFunction) => {
 app.use(errorHandler);
 app.listen(config.port, async () => {
   logger.info(`Mailhook listening on port ${config.port}`);
-  try {
-    const response = await fetch('https://www.google.com/');
-    logger.debug(`Outbound connections tested resulting in ${response.status} code`);
-  } catch (err) {
-    logger.error("Failed to open outbound connection: " + String(err));
+  if (config.outbound_ping_url) {
+    try {
+      const response = await fetch(config.outbound_ping_url);
+      logger.debug(`Outbound connections tested resulting in ${response.status} code`);
+    } catch (err) {
+      logger.error("Outbound connection test failed: " + String(err));
+    }
+  } else {
+    logger.debug("Outbound connection test skipped");
   }
 });
