@@ -61,6 +61,14 @@ function composeSubject (message: IMessage, target: ITarget) : string {
     );
   }
 
+  logger.debug("Parsing message subject with values: ");
+  logger.debug("message.subject: " + message.subject);
+  logger.debug("message.category: " + message.category);
+  logger.debug("message.category: " + message.sender);
+  logger.debug("target.subject_prefix: " + target.subject_prefix);
+  logger.debug("message.category: " + message.category);
+  logger.debug("message.category: " + message.sender);
+
   const subject_content: string[] = [];
   if (target.subject_prefix)
     subject_content.push("[" + target.subject_prefix + "]");
@@ -71,7 +79,9 @@ function composeSubject (message: IMessage, target: ITarget) : string {
   if (message.subject)
     subject_content.push(message.subject);
 
-  return subject_content.join(" ");
+  const subject = subject_content.join(" ");
+  logger.debug("Composed subject: " + subject);
+  return subject;
 }
 
 
@@ -83,6 +93,13 @@ function composeMessage (message: IMessage): string {
       "Invalid request"
     );
   }
+
+  logger.debug("Parsing message content with values: ");
+  logger.debug("message.sender: " + message.sender);
+  logger.debug("message.email: " + message.email);
+  logger.debug("message.message: " + message.message);
+  logger.debug("message.formdata:");
+  message.formdata.forEach(r => logger.debug(`> ${r.label}: ${r.value}`));
 
   const messageContent: string[] = [];
   messageContent.push(
@@ -98,7 +115,9 @@ function composeMessage (message: IMessage): string {
   if (formdata.length > 0)
     messageContent.push(formdata);
 
-  return messageContent.join("\n\n");
+  const composedMessage = messageContent.join("\n\n");
+  logger.debug("Composed message:\n" + composedMessage);
+  return composedMessage;
 }
 
 
