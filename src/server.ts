@@ -6,9 +6,10 @@ import errorHandler from './middleware/errorHandler.js';
 import { IResponseOutput } from './types.js';
 import logger from './utilities/logger.js';
 import config from './utilities/config.js';
+import cors from 'cors';
 
 const app = express();
-
+app.use(cors());
 app.use(express.json());
 app.post('/', async (req: Request, res: Response, next: NextFunction) => {
   const { host } = req.headers;
