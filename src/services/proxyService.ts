@@ -74,7 +74,8 @@ async function attemptDelivery (
     if (await transport.verify())
       logger.debug("SMTP transport verification passed");
     logger.debug("Sending mail via transport");
-    const response = await transport.sendMail(email);
+    const { body: text, ...emailData } = email;
+    const response = await transport.sendMail({ ...emailData, text });
     if (response.response.startsWith('4'))
       throw "Message delivery has temporarily failed: " + response.response;
     logger.info("A message delivery was concluded: " + response.response);
