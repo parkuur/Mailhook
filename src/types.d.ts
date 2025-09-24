@@ -10,7 +10,17 @@ export interface IMessage {
   }[];
 }
 
+export interface IEmail {
+  from: string;
+  to: string;
+  replyTo?: string;
+  subject: string;
+  body: string;
+}
+
 export interface ITarget {
+  origin: string;
+
   smtp_user: string;
   smtp_addr: string;
   smtp_pass: string;
@@ -22,6 +32,11 @@ export interface ITarget {
   populate_reply: boolean,
   categories: string[],
   subject_prefix?: string,
+}
+
+export interface ITargetCacheItem {
+  expires: number;
+  target: ITarget;
 }
 
 export interface IResponseOutput {

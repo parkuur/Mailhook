@@ -4,6 +4,8 @@ import { ProxyError, ValidationError } from "./errors.js";
 
 
 const targetValidator = z.object({
+  origin: z.string(),
+
   smtp_user: z.string().regex(/^[A-Za-zÀ-ÖØ-öø-ʯ]+(('| |-)[A-Za-zÀ-ÖØ-öø-ʯ]+)*$/).min(1).max(100),
   smtp_addr: z.email(),
   smtp_pass: z.string(),
@@ -21,6 +23,7 @@ export function validateTarget(data: any): ITarget {
   try {
     const targetInput = targetValidator.parse(data);
     const target: ITarget = {
+      origin: targetInput.origin,
       smtp_user: targetInput.smtp_user,
       smtp_addr: targetInput.smtp_addr,
       smtp_pass: targetInput.smtp_pass,

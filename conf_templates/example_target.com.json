@@ -8,5 +8,5 @@
   "smtp_addr": "evan.example@email.com",
   "smtp_pass": "password",
   "smtp_host": "smtp.smtpservice.com",
-  "smtp_post": 465
+  "smtp_port": 465
 }
