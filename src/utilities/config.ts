@@ -7,8 +7,11 @@ type LogFormatType = "json" | "plain";
 
 interface IConfig {
   targets_dir: string;
+  queue_dir: string;
   port: number;
   cache_time: number;
+  retry_time: number;
+  max_retries: number;
   log_level: LogLevelType;
   log_format: LogFormatType;
   log_target: "console" | string;
@@ -47,8 +50,11 @@ function loadConfig (): IConfig {
 
   return {
     targets_dir: process.env.MAILHOOK_TARGETS ?? './targets/',
+    queue_dir: process.env.MAILHOOK_QUEUE ?? './queue/',
     port: Number(process.env.MAILHOOK_PORT ?? 3000),
     cache_time: Number(process.env.MAILHOOK_CACHETIME ?? 60),
+    retry_time: Number(process.env.MAILHOOK_RETRYTIME ?? 15),
+    max_retries: Number(process.env.MAILHOOK_MAXRETRIES ?? 100),
     log_target: (process.env.MAILHOOK_LOGTARGET ?? "console").toLowerCase(),
     log_level,
     log_format,

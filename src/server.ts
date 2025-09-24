@@ -7,9 +7,11 @@ import { IResponseOutput } from './types.js';
 import logger from './utilities/logger.js';
 import config from './utilities/config.js';
 import cors from 'cors';
+import rateLimit from 'express-rate-limit';
 
 const app = express();
 app.use(cors());
+app.use(rateLimit({ windowMs: 600000, max: 10 }));
 app.use(express.json());
 app.post('/', async (req: Request, res: Response, next: NextFunction) => {
   const { host } = req.headers;

@@ -1,16 +1,11 @@
 import fs from 'fs/promises';
 import nodemailer from 'nodemailer';
-import type { IMessage, ITarget } from '../types.d.ts';
+import type { DeliveryOutcome, IEmail, IMessage, ITarget, ITargetCacheItem } from '../types.d.ts';
 import { validateTarget } from '../utilities/validators.js';
 import { ProxyError, ValidationError } from '../utilities/errors.js';
 import logger from '../utilities/logger.js';
 import config from '../utilities/config.js';
-
-
-interface ITargetCacheItem {
-  expires: number;
-  target: ITarget;
-}
+import composeEmail from '../utilities/composer.js';
 
 const targetCache = new Map<string, ITargetCacheItem>();
 
@@ -41,8 +36,8 @@ async function loadTarget (host: string): Promise<ITarget> {
     }
 
     const host_conf = JSON.parse(host_data);
-    logger.debug("Target parsed");
-    target = validateTarget(host_conf);
+    logger.debug("Target parsed: " + host_data);
+    target = validateTarget({ ...host_conf, origin: host });
     logger.debug("Target validated");
     targetCache.set(host, { expires: Date.now() + config.cache_time * 60_000, target });
     logger.debug("Cache updated");
@@ -52,83 +47,50 @@ async function loadTarget (host: string): Promise<ITarget> {
 }
 
 
-function composeSubject (message: IMessage, target: ITarget) : string {
-  if (!message.category && !message.subject) {
-    throw new ValidationError(
-      "Message must have either a subject or category or both",
-      400,
-      "Invalid request"
-    );
+async function attemptResend (
+  target: ITarget,
+  email: IEmail,
+  file: string,
+  attempt: number
+) {
+  const revisedTarget = await loadTarget(target.origin);
+  try {
+    const res = await sendEmail(revisedTarget, email);
+    if (res.startsWith('4'))
+      throw "Received response " + res;
+    await fs.rm(file);
+  } catch (err) {
+    if (attempt > config.max_retries) {
+      logger.error(`Message resend has failed ${attempt}/${config.max_retries} times: `
+        + String(err));
+      return;
+    }
+    logger.error(`Message resend ${attempt}/${config.max_retries} failed: ` + String(err));
+    setTimeout(() => attemptResend(revisedTarget, email, file, attempt + 1), config.retry_time * 60000);
   }
-
-  logger.debug("Parsing message subject with values: ");
-  logger.debug("message.subject: " + message.subject);
-  logger.debug("message.category: " + message.category);
-  logger.debug("message.category: " + message.sender);
-  logger.debug("target.subject_prefix: " + target.subject_prefix);
-  logger.debug("message.category: " + message.category);
-  logger.debug("message.category: " + message.sender);
-
-  const subject_content: string[] = [];
-  if (target.subject_prefix)
-    subject_content.push("[" + target.subject_prefix + "]");
-
-  subject_content.push(message.sender + ":");
-  if (message.category)
-    subject_content.push(message.category);
-  if (message.subject)
-    subject_content.push(message.subject);
-
-  const subject = subject_content.join(" ");
-  logger.debug("Composed subject: " + subject);
-  return subject;
 }
 
 
-function composeMessage (message: IMessage): string {
-  if (!message.message && message.formdata.length === 0) {
-    throw new ValidationError(
-      "Message must have either a subject or category or both",
-      400,
-      "Invalid request"
-    );
-  }
-
-  logger.debug("Parsing message content with values: ");
-  logger.debug("message.sender: " + message.sender);
-  logger.debug("message.email: " + message.email);
-  logger.debug("message.message: " + message.message);
-  logger.debug("message.formdata:");
-  message.formdata.forEach(r => logger.debug(`> ${r.label}: ${r.value}`));
-
-  const messageContent: string[] = [];
-  messageContent.push(
-    `FROM: ${message.sender} (${message.email})\n` +
-    `SUBJECT: ${message.subject ?? "No subject"}\n` +
-    `CATEGORY: ${message.category ?? "Not specified"}`
+async function pushForResend (target: ITarget, email: IEmail) {
+  const now = new Date();
+  const file = config.queue_dir + (
+    `${now.getFullYear()}${now.getMonth()}${now.getDate()}_` +
+    `${now.getHours()}${now.getMinutes()}${now.getSeconds()}_` +
+    `${now.getMilliseconds()}_${Math.floor(100 * Math.random())}`
+  ) + ".json";
+  await fs.writeFile(
+    file,
+    JSON.stringify({
+      ...email,
+      host: target.smtp_host
+    }),
+    { encoding: 'utf-8' }
   );
-
-  if (message.message)
-    messageContent.push(message.message);
-
-  const formdata = message.formdata.map(r => `${r.label}:\t${r.value}`).join("\n");
-  if (formdata.length > 0)
-    messageContent.push(formdata);
-
-  const composedMessage = messageContent.join("\n\n");
-  logger.debug("Composed message:\n" + composedMessage);
-  return composedMessage;
+  setTimeout(() => attemptResend(target, email, file, 1), config.retry_time * 60000);
 }
 
 
-export async function deliverMessage (host: string, message: IMessage) {
-  const target = await loadTarget(host);
-  logger.debug(`Target ${target.smtp_addr} loaded`);
-
-  if (target.categories.length > 0 &&
-    (!message.category || !target.categories.includes(message.category)))
-    throw new ValidationError("Invalid message category", 400, "Invalid message category");
-
+async function sendEmail (target: ITarget, email: IEmail): Promise<string> {
   logger.debug("Configuring transport");
   const transport = nodemailer.createTransport({
     auth: {
@@ -143,26 +105,37 @@ export async function deliverMessage (host: string, message: IMessage) {
     socketTimeout: config.smtp_timeouts.socket * 1000,
     dnsTimeout: config.smtp_timeouts.dns * 1000
   });
-  
+
   try {
     if (await transport.verify())
       logger.debug("SMTP transport verification passed");
+    logger.debug("Sending mail via transport");
+    const response = await transport.sendMail(email);
+    logger.debug(`Tried to send message: ${response.response}`);
+    return response.response;
   } catch (err) {
-    throw new ProxyError(`SMTP transport verification failed: ${String(err)}`, 500);
+    throw new ProxyError(`SMTP delivery failed: ${String(err)}`, 500);
   }
+}
+
+
+export async function deliverMessage (host: string, message: IMessage): Promise<DeliveryOutcome> {
+  const target = await loadTarget(host);
+  logger.debug(`Target ${target.smtp_addr} loaded`);
+
+  if (target.categories.length > 0 &&
+    (!message.category || !target.categories.includes(message.category)))
+    throw new ValidationError("Invalid message category", 400, "Invalid message category");
+  const email = composeEmail(message, target);
 
   try {
-    logger.debug("Sending mail via transport");
-    const response = await transport.sendMail({
-      from: `"${target.smtp_user}" <${target.smtp_addr}>`,
-      to: target.recipient,
-      subject: composeSubject(message, target),
-      text: composeMessage(message),
-      replyTo: target.populate_reply ? `"${ message.sender }" <${ message.email }>` : undefined 
-    });
-    logger.debug(`Tried to send message: ${response.response}`);
+    const code = await sendEmail(target, email);
+    if (code.startsWith('4'))
+      throw "Received response " + code;
+    return code.startsWith('5') ? 'rejected' : 'accepted';
   } catch (err) {
     logger.error("Message delivery failed: " + String(err));
-    throw new ProxyError(String(err), 500, "Message delivery failed");
+    pushForResend(target, email);
+    return 'queued';
   }
 }

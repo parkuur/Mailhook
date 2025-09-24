@@ -10,7 +10,17 @@ export interface IMessage {
   }[];
 }
 
+export interface IEmail {
+  from: string;
+  to: string;
+  replyTo?: string;
+  subject: string;
+  body: string;
+}
+
 export interface ITarget {
+  origin: string;
+
   smtp_user: string;
   smtp_addr: string;
   smtp_pass: string;
@@ -23,6 +33,19 @@ export interface ITarget {
   categories: string[],
   subject_prefix?: string,
 }
+
+export interface ITargetCacheItem {
+  expires: number;
+  target: ITarget;
+}
+
+export interface ICachedEmail {
+  target: ITarget;
+  email: IEmail;
+  attempts: number;
+}
+
+export type DeliveryOutcome = "accepted" | "queued" | "rejected";
 
 export interface IResponseOutput {
   result: "accepted" | "rejected";
