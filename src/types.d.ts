@@ -39,14 +39,6 @@ export interface ITargetCacheItem {
   target: ITarget;
 }
 
-export interface ICachedEmail {
-  target: ITarget;
-  email: IEmail;
-  attempts: number;
-}
-
-export type DeliveryOutcome = "accepted" | "queued" | "rejected";
-
 export interface IResponseOutput {
   result: "accepted" | "rejected";
   message: string;

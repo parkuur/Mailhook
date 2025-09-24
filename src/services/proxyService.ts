@@ -1,6 +1,6 @@
 import fs from 'fs/promises';
 import nodemailer from 'nodemailer';
-import type { DeliveryOutcome, IEmail, IMessage, ITarget, ITargetCacheItem } from '../types.d.ts';
+import type { IEmail, IMessage, ITarget, ITargetCacheItem } from '../types.d.ts';
 import { validateTarget } from '../utilities/validators.js';
 import { ProxyError, ValidationError } from '../utilities/errors.js';
 import logger from '../utilities/logger.js';
@@ -47,59 +47,23 @@ async function loadTarget (host: string): Promise<ITarget> {
 }
 
 
-async function attemptResend (
+async function attemptDelivery (
   target: ITarget,
   email: IEmail,
   file: string,
-  attempt: number
+  attempt: number = 1
 ) {
-  const revisedTarget = await loadTarget(target.origin);
-  try {
-    const res = await sendEmail(revisedTarget, email);
-    if (res.startsWith('4'))
-      throw "Received response " + res;
-    await fs.rm(file);
-  } catch (err) {
-    if (attempt > config.max_retries) {
-      logger.error(`Message resend has failed ${attempt}/${config.max_retries} times: `
-        + String(err));
-      return;
-    }
-    logger.error(`Message resend ${attempt}/${config.max_retries} failed: ` + String(err));
-    setTimeout(() => attemptResend(revisedTarget, email, file, attempt + 1), config.retry_time * 60000);
-  }
-}
+  const reTarget = await loadTarget(target.origin);
 
-
-async function pushForResend (target: ITarget, email: IEmail) {
-  const now = new Date();
-  const file = config.queue_dir + (
-    `${now.getFullYear()}${now.getMonth()}${now.getDate()}_` +
-    `${now.getHours()}${now.getMinutes()}${now.getSeconds()}_` +
-    `${now.getMilliseconds()}_${Math.floor(100 * Math.random())}`
-  ) + ".json";
-  await fs.writeFile(
-    file,
-    JSON.stringify({
-      ...email,
-      host: target.smtp_host
-    }),
-    { encoding: 'utf-8' }
-  );
-  setTimeout(() => attemptResend(target, email, file, 1), config.retry_time * 60000);
-}
-
-
-async function sendEmail (target: ITarget, email: IEmail): Promise<string> {
   logger.debug("Configuring transport");
   const transport = nodemailer.createTransport({
     auth: {
-      user: target.smtp_addr,
-      pass: target.smtp_pass
+      user: reTarget.smtp_addr,
+      pass: reTarget.smtp_pass
     },
-    host: target.smtp_host,
-    port: target.smtp_port,
-    secure: target.smtp_smtps,
+    host: reTarget.smtp_host,
+    port: reTarget.smtp_port,
+    secure: reTarget.smtp_smtps,
     connectionTimeout: config.smtp_timeouts.connection * 1000,
     greetingTimeout: config.smtp_timeouts.greeting * 1000,
     socketTimeout: config.smtp_timeouts.socket * 1000,
@@ -111,31 +75,44 @@ async function sendEmail (target: ITarget, email: IEmail): Promise<string> {
       logger.debug("SMTP transport verification passed");
     logger.debug("Sending mail via transport");
     const response = await transport.sendMail(email);
-    logger.debug(`Tried to send message: ${response.response}`);
-    return response.response;
+    if (response.response.startsWith('4'))
+      throw "Message delivery has temporarily failed: " + response.response;
+    logger.info("A message delivery was concluded: " + response.response);
+    await fs.rm(file);
   } catch (err) {
-    throw new ProxyError(`SMTP delivery failed: ${String(err)}`, 500);
+    if (attempt < config.max_retries) {
+      logger.error(`Message delivery attempt ${attempt}/${config.max_retries} failed: ` + String(err));
+      setTimeout(() => attemptDelivery(target, email, file, attempt + 1), config.retry_time * 60000);
+    } else {
+      logger.error(`Message delivery has failed and will no longer be retried: ` + String(err));
+    }
   }
 }
 
 
-export async function deliverMessage (host: string, message: IMessage): Promise<DeliveryOutcome> {
+async function sendEmail (target: ITarget, email: IEmail) {
+  const now = new Date();
+  const file = config.queue_dir + (
+    `${now.getFullYear()}${now.getMonth()}${now.getDate()}_` +
+    `${now.getHours()}${now.getMinutes()}${now.getSeconds()}_` +
+    `${now.getMilliseconds()}_${Math.floor(100 * Math.random())}`
+  ) + ".json";
+  await fs.writeFile(
+    file,
+    JSON.stringify({ ...email, origin: target.origin }),
+    { encoding: 'utf-8' }
+  );
+  logger.debug("Message backed up pending delivery");
+  attemptDelivery(target, email, file);
+}
+
+
+export async function deliverMessage (host: string, message: IMessage) {
   const target = await loadTarget(host);
   logger.debug(`Target ${target.smtp_addr} loaded`);
 
   if (target.categories.length > 0 &&
     (!message.category || !target.categories.includes(message.category)))
     throw new ValidationError("Invalid message category", 400, "Invalid message category");
-  const email = composeEmail(message, target);
-
-  try {
-    const code = await sendEmail(target, email);
-    if (code.startsWith('4'))
-      throw "Received response " + code;
-    return code.startsWith('5') ? 'rejected' : 'accepted';
-  } catch (err) {
-    logger.error("Message delivery failed: " + String(err));
-    pushForResend(target, email);
-    return 'queued';
-  }
+  sendEmail(target, composeEmail(message, target));
 }
